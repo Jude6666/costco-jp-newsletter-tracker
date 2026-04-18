@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}{{ item_name }} — コストコ価格{% endblock %}
+
+{% block content %}
+<a href="javascript:history.back()" style="color:var(--muted);font-size:.85rem;text-decoration:none">← 戻る</a>
+
+<div style="margin-top:16px;background:var(--card);border-radius:var(--radius);
+            box-shadow:var(--shadow);padding:20px;border-top:3px solid var(--red)">
+  {% if item_no %}
+    <div style="font-size:.78rem;color:var(--muted);font-family:monospace;margin-bottom:4px">#{{ item_no }}</div>
+  {% endif %}
+  <h1 style="font-size:1.15rem;line-height:1.45;margin-bottom:12px">{{ item_name }}</h1>
+
+  {% if latest %}
+  <div style="font-size:2rem;font-weight:700;color:var(--red)">{{ latest.price | price }}</div>
+  {% if latest.discount_amount %}
+  <div style="margin-top:8px">
+    <span class="item-discount" style="padding:3px 10px;font-size:.85rem">
+      {{ latest.discount_amount | price }} OFF
+    </span>
+    {% if latest.original_price %}
+      <span style="font-size:.85rem;color:var(--muted);text-decoration:line-through;margin-left:8px">
+        {{ latest.original_price | price }}
+      </span>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if latest.notes %}
+    <div style="margin-top:10px;font-size:.85rem;color:var(--muted)">{{ latest.notes }}</div>
+  {% endif %}
+  <div style="margin-top:8px">
+    <span class="badge {% if latest.email_type == 'online' %}badge-online{% else %}badge-warehouse{% endif %}">
+      {{ 'オンライン' if latest.email_type == 'online' else '倉庫店' }}
+    </span>
+    <span style="font-size:.78rem;color:var(--muted)">{{ latest.email_date | date }}</span>
+  </div>
+  {% endif %}
+</div>
+
+<h2 style="margin:24px 0 10px;font-size:1rem">価格履歴 ({{ history|length }}件)</h2>
+<div style="overflow-x:auto">
+  <table class="history-table">
+    <thead>
+      <tr><th>日付</th><th>種別</th><th>価格</th><th>元値</th><th>割引</th><th>備考</th></tr>
+    </thead>
+    <tbody>
+      {% for h in history %}
+      <tr>
+        <td>{{ h.email_date | date }}</td>
+        <td>
+          <span class="badge {% if h.email_type == 'online' %}badge-online{% else %}badge-warehouse{% endif %}">
+            {{ 'オンライン' if h.email_type == 'online' else '倉庫店' }}
+          </span>
+        </td>
+        <td style="font-weight:600;color:var(--red)">{{ h.price | price }}</td>
+        <td style="color:var(--muted);{% if h.original_price %}text-decoration:line-through{% endif %}">
+          {{ h.original_price | price if h.original_price else '—' }}
+        </td>
+        <td>
+          {% if h.discount_amount %}<span style="color:var(--red)">{{ h.discount_amount | price }}</span>
+          {% else %}—{% endif %}
+        </td>
+        <td style="font-size:.82rem;color:var(--muted)">{{ h.notes or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

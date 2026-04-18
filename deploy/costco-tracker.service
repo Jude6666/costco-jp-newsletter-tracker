@@ -1,0 +1,15 @@
+[Unit]
+Description=Costco Price Tracker
+After=network.target
+
+[Service]
+Type=simple
+User=costco
+WorkingDirectory=/opt/costco-tracker
+Environment="PATH=/opt/costco-tracker/.venv/bin"
+ExecStart=/opt/costco-tracker/.venv/bin/python run.py --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

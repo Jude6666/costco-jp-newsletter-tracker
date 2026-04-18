@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}メール履歴 — コストコ価格{% endblock %}
+
+{% block content %}
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+  <h1 style="font-size:1.1rem">メール処理履歴</h1>
+  <a href="/admin" class="btn btn-primary" style="font-size:.82rem;padding:7px 16px">管理ページへ</a>
+</div>
+
+<div style="background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
+            padding:14px 16px;margin-bottom:16px">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+    <span style="font-size:.88rem;font-weight:600">Google Vision API 今月の使用量</span>
+    <span style="font-size:.88rem;color:{% if api_pct >= 90 %}var(--red){% elif api_pct >= 70 %}#E65100{% else %}var(--muted){% endif %}">
+      {{ monthly_api_calls }} / {{ api_quota }} 回 ({{ api_pct }}%)
+    </span>
+  </div>
+  <div style="background:var(--border);border-radius:99px;height:8px;overflow:hidden">
+    <div style="width:{{ api_pct }}%;height:100%;border-radius:99px;
+      background:{% if api_pct >= 90 %}var(--red){% elif api_pct >= 70 %}#E65100{% else %}var(--blue){% endif %};
+      transition:width .3s"></div>
+  </div>
+  <div style="font-size:.78rem;color:var(--muted);margin-top:6px">
+    残り {{ api_quota - monthly_api_calls }} 回（無料枠：月1,000回）
+  </div>
+</div>
+
+{% if emails %}
+<div style="background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden">
+  {% for email in emails %}
+  <div style="padding:14px 16px;border-bottom:1px solid var(--border);display:flex;
+              flex-wrap:wrap;gap:8px;align-items:center">
+    <span class="badge {% if email.email_type == 'online' %}badge-online{% else %}badge-warehouse{% endif %}">
+      {{ 'オンライン' if email.email_type == 'online' else '倉庫店' }}
+    </span>
+    <span style="flex:1;font-size:.9rem;min-width:180px">{{ email.subject or '(件名なし)' }}</span>
+    <span style="font-size:.8rem;color:var(--muted)">{{ email.received_at | date }}</span>
+    {% if email.image_count %}
+      <span style="font-size:.78rem;color:var(--muted)">画像 {{ email.image_count }}枚</span>
+    {% endif %}
+    {% if email.item_count %}
+      <span style="font-size:.78rem;color:var(--muted)">商品 {{ email.item_count }}件</span>
+    {% endif %}
+    <span style="font-size:.78rem;padding:3px 8px;border-radius:4px;
+      {% if email.status == 'processed' %}background:#E8F5E9;color:#2E7D32
+      {% elif email.status == 'failed' %}background:#FFEBEE;color:#C62828
+      {% else %}background:#F5F5F5;color:var(--muted){% endif %}">
+      {{ email.status or 'pending' }}
+    </span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty">
+  <h2>メール履歴がありません</h2>
+  <p style="margin:8px 0 16px">管理ページからメールを取り込んでください</p>
+  <a href="/admin" class="btn btn-primary">管理ページへ</a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}コストコ価格トラッカー{% endblock %}
+
+{% block content %}
+{% if not search_query %}
+<!-- Hero search (Google style) -->
+<div style="display:flex;flex-direction:column;align-items:center;padding:80px 0 40px">
+  <h1 style="font-size:1.8rem;font-weight:700;color:var(--red);margin-bottom:24px;letter-spacing:-.03em">
+    COSTCO PRICE
+  </h1>
+  <form method="get" action="/" style="width:100%;max-width:520px;display:flex;gap:8px">
+    <input type="text" name="q" placeholder="商品名・番号で検索..."
+           autofocus autocomplete="off"
+           style="flex:1;padding:14px 22px;border:1.5px solid var(--border);
+                  border-radius:28px;font-size:16px;outline:none;background:#fff;
+                  box-shadow:0 2px 8px rgba(0,0,0,.06);transition:box-shadow .2s"
+           onfocus="this.style.boxShadow='0 3px 12px rgba(0,0,0,.12)'"
+           onblur="this.style.boxShadow='0 2px 8px rgba(0,0,0,.06)'">
+    <button type="submit"
+            style="padding:14px 24px;background:var(--text);color:#fff;border:none;
+                   border-radius:28px;font-size:.92rem;cursor:pointer;white-space:nowrap;
+                   transition:opacity .15s"
+            onmouseover="this.style.opacity='.8'" onmouseout="this.style.opacity='1'">検索</button>
+  </form>
+  <p style="margin-top:16px;font-size:.85rem;color:var(--muted)">{{ total }}件の商品を検索できます</p>
+</div>
+{% else %}
+<!-- Search results mode -->
+<form class="search-bar" method="get" action="/">
+  <input type="text" name="q" value="{{ search_query }}"
+         placeholder="商品名・番号で検索..." autocomplete="off">
+  <button type="submit">検索</button>
+</form>
+<p style="font-size:.85rem;color:var(--muted);margin-bottom:16px">
+  「{{ search_query }}」の検索結果: {{ total }}件
+</p>
+{% endif %}
+
+<!-- Items Grid -->
+{% if search_query and items %}
+<div class="items-grid">
+  {% for item in items %}
+  <a class="item-card {% if item.email_type == 'online' %}online{% endif %}"
+     href="/item/{{ item.item_no or item.id }}">
+    <div class="item-no">
+      <span class="badge {% if item.email_type == 'online' %}badge-online{% else %}badge-warehouse{% endif %}">
+        {{ 'オンライン' if item.email_type == 'online' else '倉庫店' }}
+      </span>
+      {% if item.item_no %}#{{ item.item_no }}{% endif %}
+    </div>
+    <div class="item-name">{{ item.item_name }}</div>
+    <div class="item-price {% if item.email_type == 'online' %}online{% endif %}">
+      {{ item.price | price }}
+    </div>
+    {% if item.discount_amount %}
+    <div>
+      <span class="item-discount">{{ item.discount_amount | price }} OFF</span>
+      {% if item.original_price %}
+        <span style="font-size:.78rem;color:var(--muted);text-decoration:line-through">{{ item.original_price | price }}</span>
+      {% endif %}
+    </div>
+    {% endif %}
+    <div class="item-meta">{{ item.email_date | date }}</div>
+  </a>
+  {% endfor %}
+</div>
+
+<!-- Pagination -->
+{% if total_pages > 1 %}
+<div class="pagination">
+  {% if page > 1 %}
+    <a href="?page={{ page-1 }}{% if search_query %}&q={{ search_query }}{% endif %}">← 前</a>
+  {% endif %}
+  {% for p in range(1, total_pages+1) %}
+    {% if p == page %}
+      <span class="current">{{ p }}</span>
+    {% elif p <= 3 or p > total_pages-3 or (p >= page-1 and p <= page+1) %}
+      <a href="?page={{ p }}{% if search_query %}&q={{ search_query }}{% endif %}">{{ p }}</a>
+    {% elif p == 4 or p == total_pages-3 %}
+      <span>…</span>
+    {% endif %}
+  {% endfor %}
+  {% if page < total_pages %}
+    <a href="?page={{ page+1 }}{% if search_query %}&q={{ search_query }}{% endif %}">次 →</a>
+  {% endif %}
+</div>
+{% endif %}
+
+{% elif search_query %}
+<div class="empty">
+  <h2>「{{ search_query }}」に一致する商品がありません</h2>
+</div>
+{% endif %}
+{% endblock %}

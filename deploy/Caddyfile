@@ -1,0 +1,12 @@
+# Replace `yourdomain.com` with your actual domain.
+# Caddy automatically obtains and renews Let's Encrypt certificates.
+
+yourdomain.com {
+    reverse_proxy 127.0.0.1:8000
+
+    # Logging (optional)
+    log {
+        output file /var/log/caddy/costco-tracker.log
+        format json
+    }
+}

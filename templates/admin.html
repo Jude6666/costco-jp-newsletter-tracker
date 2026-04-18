@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}管理 — コストコ価格{% endblock %}
+
+{% block nav_extra %}
+<a href="/admin/logout">ログアウト</a>
+{% endblock %}
+
+{% block content %}
+<!-- Tabs -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="switchTab('import')">メール取込</button>
+  <button class="tab-btn" onclick="switchTab('items')">商品編集 ({{ total }}件)</button>
+</div>
+
+<!-- ===== Tab 1: Email Import ===== -->
+<div id="tab-import">
+  <div id="email-loading" style="text-align:center;padding:30px;color:var(--muted)">
+    メール一覧を取得中...
+  </div>
+  <div id="email-list" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+      <span style="font-size:.88rem;color:var(--muted)">処理するメールを選択：</span>
+      <div style="display:flex;gap:8px">
+        <button onclick="toggleAll(true)" class="btn btn-muted" style="font-size:.8rem;padding:6px 12px">全選択</button>
+        <button onclick="toggleAll(false)" class="btn btn-muted" style="font-size:.8rem;padding:6px 12px">全解除</button>
+        <button onclick="batchProcess()" id="batch-btn" class="btn btn-primary" style="font-size:.8rem;padding:6px 16px">一括取込</button>
+      </div>
+    </div>
+    <div id="email-cards"></div>
+  </div>
+  <div id="email-error" style="display:none;text-align:center;padding:30px;color:var(--red)"></div>
+
+  <!-- Batch progress -->
+  <div id="batch-progress" style="display:none;margin-top:16px">
+    <div style="background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:12px">
+      <div style="font-weight:600;margin-bottom:8px" id="batch-status">処理中...</div>
+      <div style="background:var(--border);border-radius:4px;height:6px;overflow:hidden">
+        <div id="batch-bar" style="background:var(--blue);height:100%;width:0;transition:width .3s"></div>
+      </div>
+    </div>
+    <div id="batch-log" style="font-size:.82rem;color:var(--muted);max-height:300px;overflow-y:auto"></div>
+  </div>
+</div>
+
+<!-- ===== Tab 2: Item Editing ===== -->
+<div id="tab-items" style="display:none">
+  <form class="search-bar" method="get" action="/admin" style="margin-bottom:16px">
+    <input type="text" name="q" value="{{ search_query }}"
+           placeholder="商品名・商品番号で絞り込み..." autocomplete="off">
+    <button type="submit">絞り込み</button>
+  </form>
+
+  {% if items %}
+  <div style="background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden">
+    {% for item in items %}
+    <div id="row-{{ item.id }}"
+         style="padding:10px 16px;border-bottom:1px solid var(--border);
+                display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <span style="font-family:monospace;font-size:.78rem;color:var(--muted);min-width:72px;flex-shrink:0">
+        {% if item.item_no %}#{{ item.item_no }}{% else %}<span style="color:#ccc">—</span>{% endif %}
+      </span>
+      <input id="name-{{ item.id }}" type="text" value="{{ item.item_name }}"
+             style="flex:1;min-width:180px;padding:6px 10px;border:1.5px solid var(--border);
+                    border-radius:6px;font-size:.88rem"
+             onkeydown="if(event.key==='Enter') saveItem({{ item.id }})">
+      <span style="font-size:.75rem;color:var(--muted);white-space:nowrap">{{ count_map.get(item.id, 0) }}件</span>
+      <a href="/item/{{ item.item_no or item.id }}"
+         style="font-size:.75rem;color:var(--blue);text-decoration:none;white-space:nowrap">履歴</a>
+      <button onclick="saveItem({{ item.id }})" id="btn-{{ item.id }}"
+              class="btn btn-primary" style="font-size:.78rem;padding:5px 14px">保存</button>
+      <span id="status-{{ item.id }}" style="font-size:.75rem;min-width:50px"></span>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty"><h2>商品が見つかりません</h2></div>
+  {% endif %}
+</div>
+
+<script>
+/* ---- Tab switching ---- */
+function switchTab(tab) {
+  document.getElementById('tab-import').style.display = tab === 'import' ? '' : 'none';
+  document.getElementById('tab-items').style.display  = tab === 'items'  ? '' : 'none';
+  document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+    btn.classList.toggle('active', (i === 0 && tab === 'import') || (i === 1 && tab === 'items'));
+  });
+}
+
+/* ---- Price formatting ---- */
+function fmtPrice(p) {
+  if (p === null || p === undefined) return '<span style="color:#ccc">—</span>';
+  const s = String(p);
+  if (s.includes('/')) {
+    const [num, unit] = s.split('/', 2);
+    const n = parseInt(num);
+    return '¥' + (isNaN(n) ? s : n.toLocaleString() + '/' + unit);
+  }
+  const n = parseFloat(s);
+  return '¥' + (isNaN(n) ? s : n.toLocaleString());
+}
+
+/* ---- Email list ---- */
+let emailData = [];
+
+window.addEventListener('DOMContentLoaded', loadEmails);
+
+async function loadEmails() {
+  try {
+    const r = await fetch('/api/emails/list');
+    emailData = await r.json();
+    document.getElementById('email-loading').style.display = 'none';
+
+    if (!emailData.length) {
+      document.getElementById('email-error').textContent = 'コストコのメールが見つかりません';
+      document.getElementById('email-error').style.display = 'block';
+      return;
+    }
+
+    const cards = document.getElementById('email-cards');
+    cards.innerHTML = `
+      <table style="width:100%;border-collapse:collapse;background:#fff;
+                     border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden">
+        <thead>
+          <tr style="font-size:.75rem;color:var(--muted);text-align:left;border-bottom:1px solid var(--border)">
+            <th style="padding:8px 12px;width:32px">
+              <input type="checkbox" id="email-all" checked
+                     onchange="toggleAll(this.checked)"
+                     style="width:15px;height:15px;cursor:pointer">
+            </th>
+            <th style="padding:8px 6px;width:86px">状態</th>
+            <th style="padding:8px 6px">件名</th>
+            <th style="padding:8px 6px;width:76px;white-space:nowrap">種別</th>
+            <th style="padding:8px 12px;width:86px">受信日</th>
+          </tr>
+        </thead>
+        <tbody id="email-tbody"></tbody>
+      </table>`;
+    const tbody = document.getElementById('email-tbody');
+    emailData.forEach((e, idx) => {
+      const isOnline = e.email_type === 'online';
+      const date = e.received_at.slice(0, 10);
+      const isDone = e.status === 'done';
+      const statusHtml = isDone
+        ? `<span style="font-size:.72rem;padding:2px 8px;border-radius:8px;background:#E8F5E9;color:#2E7D32">取込済 ${e.item_count}件</span>`
+        : `<span style="font-size:.72rem;padding:2px 8px;border-radius:8px;background:#FFF3E0;color:#E65100">未取込</span>`;
+      const tr = document.createElement('tr');
+      tr.style.cssText = `border-top:1px solid var(--border);opacity:${isDone ? '.5' : '1'}`;
+      tr.innerHTML = `
+        <td style="padding:10px 12px">
+          <input type="checkbox" id="email-${idx}" ${isDone ? '' : 'checked'}
+                 style="width:15px;height:15px;cursor:pointer">
+        </td>
+        <td style="padding:10px 6px">${statusHtml}</td>
+        <td style="padding:10px 6px;font-size:.88rem;font-weight:600">${e.subject || '(件名なし)'}</td>
+        <td style="padding:10px 6px">
+          <span class="badge ${isOnline ? 'badge-online' : 'badge-warehouse'}" style="white-space:nowrap">
+            ${isOnline ? 'オンライン' : '倉庫店'}
+          </span>
+        </td>
+        <td style="padding:10px 12px;font-size:.78rem;color:var(--muted);white-space:nowrap">${date}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById('email-list').style.display = 'block';
+  } catch(err) {
+    document.getElementById('email-loading').style.display = 'none';
+    document.getElementById('email-error').textContent = 'メール一覧の取得に失敗: ' + err.message;
+    document.getElementById('email-error').style.display = 'block';
+  }
+}
+
+function toggleAll(checked) {
+  document.querySelectorAll('#email-tbody input[type=checkbox]').forEach(cb => cb.checked = checked);
+}
+
+/* ---- Batch process ---- */
+async function batchProcess() {
+  const selected = [];
+  document.querySelectorAll('#email-tbody input[type=checkbox]').forEach((cb, i) => {
+    if (cb.checked) selected.push(emailData[i]);
+  });
+
+  if (!selected.length) { showToast('メールを選択してください'); return; }
+
+  const btn = document.getElementById('batch-btn');
+  btn.disabled = true;
+  btn.textContent = '処理中...';
+
+  const progress = document.getElementById('batch-progress');
+  const bar = document.getElementById('batch-bar');
+  const status = document.getElementById('batch-status');
+  const log = document.getElementById('batch-log');
+  progress.style.display = 'block';
+  log.innerHTML = '';
+  let totalSaved = 0;
+
+  for (let i = 0; i < selected.length; i++) {
+    const e = selected[i];
+    const pct = Math.round(((i) / selected.length) * 100);
+    bar.style.width = pct + '%';
+    status.textContent = `${i+1}/${selected.length}: ${e.subject || '(件名なし)'}`;
+
+    try {
+      // Step 1: preview (extract items)
+      const pr = await fetch('/api/preview', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({gmail_id: e.gmail_id}),
+      });
+      const data = await pr.json();
+
+      if (data.error) {
+        log.innerHTML += `<div style="color:var(--red)">✗ ${e.subject}: ${data.error}</div>`;
+        continue;
+      }
+
+      if (!data.items || !data.items.length) {
+        log.innerHTML += `<div>— ${e.subject}: 商品なし</div>`;
+        continue;
+      }
+
+      // Step 2: confirm (save to DB)
+      const cr = await fetch('/api/confirm', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data),
+      });
+      const result = await cr.json();
+      totalSaved += result.saved || 0;
+      log.innerHTML += `<div style="color:#2E7D32">✓ ${e.subject}: ${result.saved}件保存</div>`;
+
+    } catch(err) {
+      log.innerHTML += `<div style="color:var(--red)">✗ ${e.subject}: ${err.message}</div>`;
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  bar.style.width = '100%';
+  status.textContent = `完了: ${selected.length}件のメールから${totalSaved}件の商品を保存しました`;
+  btn.disabled = false;
+  btn.textContent = '一括取込';
+}
+
+/* ---- Item name editing ---- */
+async function saveItem(itemId) {
+  const input  = document.getElementById('name-'   + itemId);
+  const btn    = document.getElementById('btn-'    + itemId);
+  const status = document.getElementById('status-' + itemId);
+  const newName = input.value.trim();
+
+  if (!newName) { status.textContent = '空欄不可'; status.style.color = 'var(--red)'; return; }
+
+  btn.disabled = true;
+  btn.textContent = '...';
+  status.textContent = '';
+
+  try {
+    const r = await fetch('/api/admin/item/' + itemId, {
+      method: 'PATCH',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({item_name: newName}),
+    });
+    if (!r.ok) { const err = await r.json(); throw new Error(err.detail || r.statusText); }
+    const data = await r.json();
+    input.value = data.item_name;
+    status.textContent = '✓';
+    status.style.color = '#2E7D32';
+    setTimeout(() => { status.textContent = ''; }, 2000);
+  } catch(e) {
+    status.textContent = '✗ ' + e.message;
+    status.style.color = 'var(--red)';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '保存';
+  }
+}
+
+/* ---- Auto-switch to items tab if search query present ---- */
+{% if search_query %}switchTab('items');{% endif %}
+</script>
+{% endblock %}

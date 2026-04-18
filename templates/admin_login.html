@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}ログイン — コストコ価格{% endblock %}
+
+{% block content %}
+<div style="max-width:340px;margin:80px auto;text-align:center">
+  <h2 style="font-size:1rem;margin-bottom:20px;font-weight:600">管理ページ</h2>
+
+  {% if error == "locked" %}
+  <p style="color:var(--red);margin-bottom:12px;font-size:.88rem">
+    試行回数が多すぎます。15分後に再試行してください。
+  </p>
+  {% elif error %}
+  <p style="color:var(--red);margin-bottom:12px;font-size:.88rem">パスワードが違います</p>
+  {% endif %}
+
+  <form method="post" action="/admin/login" style="display:flex;gap:8px;justify-content:center">
+    <input type="password" name="password" placeholder="パスワード" required autofocus
+           style="padding:10px 14px;border:1.5px solid var(--border);border-radius:8px;
+                  font-size:15px;width:180px;outline:none">
+    <button type="submit" class="btn btn-primary" style="padding:10px 20px">ログイン</button>
+  </form>
+</div>
+{% endblock %}

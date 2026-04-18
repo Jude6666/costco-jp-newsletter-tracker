@@ -1,0 +1,26 @@
+# Environment & secrets
+.env
+gmail_credentials.json
+gmail_token.pickle
+google_service_account.json
+*.log
+
+# Database (keep local only)
+*.db
+*.sqlite
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+dist/
+build/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/
